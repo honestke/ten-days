@@ -41,7 +41,15 @@ function api() {
     enums[m[1]] = {};
     for (const i of m[2].matchAll(/interface (\w+) extends[^{]*\{[\s\S]*?Value: (\d+)/g)) enums[m[1]][i[1]] = +i[2];
   }
-  return { classes, enums };
+  // Loading every Roblox class is slow, so keep the ones this project names.
+  // Anything misspelt is still missing here, and so still fails.
+  const words = new Set(
+    [...["shared", "server", "client"].flatMap(list), "test/mock.lua", "test/play.lua", "test/run.mjs"].flatMap((f) => read(f).match(/\w+/g)),
+  );
+  const keep = {};
+  for (const name of Object.keys(classes))
+    if (words.has(name)) for (let c = name; c && !keep[c]; c = classes[c].extends) keep[c] = classes[c];
+  return { classes: keep, enums: Object.fromEntries(Object.entries(enums).filter(([n]) => words.has(n))) };
 }
 
 const lua = (v) =>

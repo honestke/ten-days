@@ -485,13 +485,13 @@ function Rooms.assign(rec)
 		refreshObjective(live[rec.room])
 		return
 	end
-	local index
+	local free = {}
 	for i = 1, Config.MaxPlayers do
 		if not live[i] then
-			index = i
-			break
+			table.insert(free, i)
 		end
 	end
+	local index = #free > 0 and free[math.random(#free)] or nil
 	if not index then
 		for i = 1, Config.MaxPlayers do
 			if not live[i].rec.player then

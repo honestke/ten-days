@@ -139,6 +139,12 @@ local function playRoom(p)
 	end
 
 	check(floorUnder(root(p).Position), "no floor at room spawn")
+	if p == LOCAL then
+		-- The camera must face down the room, not at the back wall.
+		local ahead = workspace.CurrentCamera.CFrame.Rotation * Vector3.new(0, 0, -1)
+		local want = f.Rotation * Vector3.new(0, 0, 1)
+		check((ahead - want).Magnitude < 0.01, "camera faces the wrong way")
+	end
 	check(blocker(f:PointToWorldSpace(Vector3.new(0, 3, 36))), "first gate should be shut")
 
 	-- Mind
@@ -160,7 +166,7 @@ local function playRoom(p)
 		table.sort(prompts, function(a, b) return a.ObjectText < b.ObjectText end)
 		local before = table.concat({ tostring(room.switches[1]), tostring(room.switches[2]) })
 		near(prompts[1].Parent)
-		prompts[1].Triggered:Fire(other)
+		if other ~= p then prompts[1].Triggered:Fire(other) end
 		check(before == tostring(room.switches[1]) .. tostring(room.switches[2]), "another player used a breaker")
 		for mask = 1, 31 do
 			local try = { table.unpack(room.switches) }

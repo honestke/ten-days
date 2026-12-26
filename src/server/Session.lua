@@ -107,6 +107,8 @@ function Session.place(rec)
 	root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
 	rec.player.Character:PivotTo(rec.spawn)
 	root.Anchored = rec.frozen
+	-- Moving a character does not turn its camera, so ask the client to.
+	Net.fx(rec.player, { kind = "Look", cf = rec.spawn })
 end
 
 -- Sets where the player belongs, now and after any respawn.

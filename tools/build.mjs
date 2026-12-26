@@ -31,7 +31,19 @@ const src = (name) => path.join(root, "src", name);
 const place = `<roblox version="4">${[
   item("Workspace", "Workspace", `<bool name="StreamingEnabled">false</bool>`),
   item("Players", "Players"),
-  item("Lighting", "Lighting"),
+  // "Future" lighting, so the flashlight casts real shadows.
+  item("Lighting", "Lighting", `<token name="Technology">4</token><bool name="GlobalShadows">true</bool>`),
+  // Chat sits half way down the left side, clear of the objective and health.
+  item(
+    "TextChatService",
+    "TextChatService",
+    `<token name="ChatVersion">1</token>`,
+    item(
+      "ChatWindowConfiguration",
+      "ChatWindowConfiguration",
+      `<token name="HorizontalAlignment">1</token><token name="VerticalAlignment">0</token><float name="HeightScale">0.7</float>`,
+    ),
+  ),
   item("ReplicatedStorage", "ReplicatedStorage", "", folder(src("shared"), "Shared")),
   item("ServerScriptService", "ServerScriptService", "", folder(src("server"), "Server")),
   item(

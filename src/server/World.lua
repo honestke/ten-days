@@ -106,6 +106,7 @@ local function buildPark()
 
 	local host = Build.figure(park, "MaskedMan", CFrame.new(0, 0, -50) * CFrame.Angles(0, math.pi, 0), rgb(70, 10, 18), rgb(240, 238, 230))
 	World.HostPrompt = Build.prompt(host.PrimaryPart, "Follow him inside", "The masked man", 0.5)
+	World.HostPrompt.MaxActivationDistance = 13
 end
 
 local function buildCircus()
@@ -148,7 +149,7 @@ local function buildVan()
 	box(van, f, 6, 0, 0, 1, 10, 22, steel)
 	box(van, f, 0, 0, -11, 12, 10, 1, steel)
 	box(van, f, 0, 0, 11, 12, 10, 1, steel)
-	Build.lamp(van, f, 0, 9.4, 0, rgb(255, 120, 90), 0.9, 16)
+	Build.lamp(van, f, 0, 9.4, 0, rgb(255, 150, 110), 2.5, 24)
 	World.VanSeats = {}
 	for i = 1, 4 do
 		local side = i % 2 == 0 and 1 or -1
@@ -201,15 +202,15 @@ end
 
 function World.setMood(mood)
 	if mood == "Park" then
-		Lighting.ClockTime = 18.4
+		Lighting.ClockTime = 17.6
 		Lighting.Ambient = rgb(90, 76, 90)
 		Lighting.OutdoorAmbient = rgb(120, 96, 104)
-		Lighting.Brightness = 1.6
+		Lighting.Brightness = 2
 		Lighting.FogColor = rgb(110, 80, 90)
 		Lighting.FogEnd = 420
 	else
 		Lighting.ClockTime = 0
-		Lighting.Ambient = rgb(20, 22, 26)
+		Lighting.Ambient = rgb(34, 36, 42)
 		Lighting.OutdoorAmbient = rgb(10, 10, 14)
 		Lighting.Brightness = 0
 		Lighting.FogColor = rgb(6, 8, 10)

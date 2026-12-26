@@ -30,7 +30,7 @@ local Config = {
 	CrankDecay = 6,
 	LeverHoldTime = 14,
 
-	PromptRange = 14,
+	PromptRange = 17,
 	MaxAnswerLength = 16,
 
 	-- Built-in Studio sounds. Replace with your own uploaded audio IDs later.

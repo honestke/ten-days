@@ -119,6 +119,11 @@ function Effects.start(gui)
 		tween(cover, fx.time, { BackgroundTransparency = fx.dark and 0 or 1 })
 	end
 
+	function on.Look(fx)
+		local camera = workspace.CurrentCamera
+		camera.CFrame = fx.cf.Rotation + camera.CFrame.Position
+	end
+
 	function on.Effect(fx)
 		if fx.name == "shake" then
 			shaking = fx.on

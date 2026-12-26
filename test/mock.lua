@@ -48,10 +48,11 @@ end
 math.clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
 math.noise = function() return 0.1 end
 
-local kinds = setmetatable({}, { __mode = "k" })
-function typeof(v) return kinds[v] or type(v) end
+function typeof(v)
+	return type(v) == "table" and rawget(v, "__kind") or type(v)
+end
 local function value(kind, fields, meta)
-	kinds[fields] = kind
+	fields.__kind = kind
 	return setmetatable(fields, meta)
 end
 
@@ -105,7 +106,11 @@ local methods = {
 			m[3] * d.X + m[6] * d.Y + m[9] * d.Z)
 	end,
 }
-C.__index = function(_, k) return methods[k] or error("CFrame has no " .. k, 2) end
+C.__add = function(a, v) return raw(a.Position + v, a.m) end
+C.__index = function(c, k)
+	if k == "Rotation" then return raw(Vector3.new(), c.m) end
+	return methods[k] or error("CFrame has no " .. k, 2)
+end
 
 local function simple(kind, names)
 	local lib = {}
@@ -142,7 +147,19 @@ local function signal()
 	return s
 end
 
+local found = {}
+local findMember
+-- Looks a member up through the class chain once, then remembers it.
 local function member(class, name)
+	local known = found[class]
+	if not known then
+		known = {}
+		found[class] = known
+	end
+	if known[name] == nil then known[name] = findMember(class, name) or false end
+	return known[name] or nil
+end
+findMember = function(class, name)
 	while class do
 		local info = API.classes[class] or error("No such class " .. class)
 		if info.members[name] then return info.members[name] end
@@ -158,7 +175,7 @@ local function isA(class, base)
 end
 
 local Inst = {}
-local data = setmetatable({}, { __mode = "k" })
+local data = {}
 local SERVICES = {}
 local make
 
@@ -272,7 +289,7 @@ end
 make = function(class)
 	assert(API.classes[class], "No such class " .. class)
 	local self = setmetatable({}, Inst)
-	kinds[self] = "Instance"
+	rawset(self, "__kind", "Instance")
 	data[self] = { class = class, props = { Name = class }, kids = {}, attrs = {}, changed = {} }
 	if isA(class, "BasePart") then
 		data[self].props.CanCollide = true

@@ -22,7 +22,8 @@ function Hud.start(gui)
 		marks[name] = Ui.label(gui, {
 			Position = UDim2.new(0, 20, 0, 88 + i * 22),
 			Size = UDim2.fromOffset(200, 22),
-			TextSize = 17,
+			TextSize = 18,
+			TextStrokeTransparency = 1,
 			TextXAlignment = Enum.TextXAlignment.Left,
 		})
 	end
@@ -97,7 +98,7 @@ function Hud.start(gui)
 			local done = player:GetAttribute(name)
 			label.Visible = phase == "ROOMS" and not player:GetAttribute("Reunited")
 			label.Text = name .. (done and ": done" or ": to do")
-			label.TextColor3 = done and Ui.Good or Ui.Dim
+			label.TextColor3 = done and Ui.Good or Ui.Paper
 		end
 
 		clock.Visible = phase == "SURVIVE"

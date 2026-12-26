@@ -8,6 +8,14 @@
       "$properties": { "CameraMode": "LockFirstPerson" },
       "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
     },
+    "Lighting": { "$properties": { "Technology": "Future", "GlobalShadows": true } },
+    "TextChatService": {
+      "$properties": { "ChatVersion": "TextChatService" },
+      "ChatWindowConfiguration": {
+        "$className": "ChatWindowConfiguration",
+        "$properties": { "HorizontalAlignment": "Left", "VerticalAlignment": "Center", "HeightScale": 0.7 }
+      }
+    },
     "Workspace": { "$properties": { "StreamingEnabled": false } }
   }
 }
