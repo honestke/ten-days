@@ -6,12 +6,15 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let next = 0;
+// "npm run build -- SURVIVE" or "-- BOSS" makes a test copy that skips ahead.
+const start = process.argv[2] ?? "PARK";
+if (!["PARK", "SURVIVE", "BOSS"].includes(start)) throw new Error("Start at PARK, SURVIVE or BOSS");
 
 const item = (cls, name, props = "", children = "") =>
   `<Item class="${cls}" referent="RBX${next++}"><Properties><string name="Name">${name}</string>${props}</Properties>${children}</Item>`;
 
 function code(file) {
-  const text = fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+  const text = fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n").replace('StudioStart = "PARK"', `StudioStart = "${start}"`);
   return `<ProtectedString name="Source"><![CDATA[${text.replaceAll("]]>", "]]]]><![CDATA[>")}]]></ProtectedString>`;
 }
 
@@ -50,11 +53,17 @@ const place = `<roblox version="4">${[
     "StarterPlayer",
     "StarterPlayer",
     `<token name="CameraMode">1</token>`,
-    item("StarterPlayerScripts", "StarterPlayerScripts", "", folder(src("client"), "Client")),
+    item("StarterPlayerScripts", "StarterPlayerScripts", "", folder(src("client"), "Client")) +
+      item(
+        "StarterCharacterScripts",
+        "StarterCharacterScripts",
+        "",
+        item("Script", "Health", code(path.join(src("character"), "Health.server.lua"))),
+      ),
   ),
 ].join("")}</roblox>\n`;
 
 fs.mkdirSync(path.join(root, "build"), { recursive: true });
-const out = path.join(root, "build", "TenDays.rbxlx");
+const out = path.join(root, "build", start === "PARK" ? "TenDays.rbxlx" : `TenDays-${start}.rbxlx`);
 fs.writeFileSync(out, place);
 console.log(`Built ${path.relative(root, out)} (${Math.round(place.length / 1024)} KB, ${next} objects)`);

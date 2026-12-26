@@ -6,7 +6,7 @@ local Net = {}
 
 local folder = Instance.new("Folder")
 folder.Name = "Remotes"
-for _, name in ipairs({ "Fx", "Submit", "Skip", "Ready" }) do
+for _, name in ipairs({ "Fx", "Submit", "Skip", "Ready", "Act" }) do
 	local remote = Instance.new("RemoteEvent")
 	remote.Name = name
 	remote.Parent = folder

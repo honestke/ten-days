@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Net = require(script.Parent.Net)
 
 local Session = {}
@@ -16,6 +17,14 @@ state:SetAttribute("Phase", "LOADING")
 state:SetAttribute("Day", 0)
 state:SetAttribute("Days", Config.Days)
 state:SetAttribute("DayEndsAt", 0)
+state:SetAttribute("Difficulty", "Normal")
+state:SetAttribute("Power", true)
+state:SetAttribute("Alarm", false)
+state:SetAttribute("Keys", 0)
+state:SetAttribute("Evidence", 0)
+state:SetAttribute("Route", "")
+state:SetAttribute("BossName", "")
+state:SetAttribute("BossHealth", 0)
 state.Parent = ReplicatedStorage
 Session.State = state
 
@@ -118,15 +127,73 @@ function Session.move(rec, cf, frozen)
 	Session.place(rec)
 end
 
-function Session.hurt(rec, amount)
+-- Everyone who can act: alive, on their feet and still human.
+function Session.active()
+	local list = {}
+	for _, rec in ipairs(Session.online()) do
+		if not rec.downed and not rec.dead and not rec.turned and Session.body(rec) then
+			table.insert(list, rec)
+		end
+	end
+	return list
+end
+
+function Session.canAct(rec)
+	return not rec.downed and not rec.dead and not rec.turned and Session.body(rec) ~= nil
+end
+
+-- Set by Casualty. Called instead of killing someone during the ten days.
+Session.onDowned = nil
+
+-- `source` describes the attacker. Returns true if the blow landed.
+function Session.hurt(rec, amount, source)
 	local now = os.clock()
-	local _, humanoid = Session.body(rec)
-	if not humanoid or now < rec.hurtUntil then
+	local root, humanoid = Session.body(rec)
+	if not humanoid or now < rec.hurtUntil or rec.downed or rec.dead then
+		return false
+	end
+	if (rec.active.Forcefield or 0) > now or (rec.safeUntil or 0) > now then
+		return false
+	end
+	if source and (rec.active.Agility or 0) > now and math.random() < 0.4 then
+		Net.notice(rec.player, "Dodged", true)
 		return false
 	end
 	rec.hurtUntil = now + Config.HurtCooldown
-	humanoid:TakeDamage(amount)
+	if source then
+		amount = amount * Session.difficulty().damage
+		Net.fx(rec.player, { kind = "Hurt" })
+	end
+	if Session.onDowned and humanoid.Health - amount <= 0 then
+		humanoid.Health = 1
+		Session.onDowned(rec, source, root)
+	else
+		humanoid:TakeDamage(amount)
+	end
 	return true
+end
+
+function Session.difficulty()
+	return Config.Difficulty[state:GetAttribute("Difficulty")]
+end
+
+function Session.addStress(rec, amount)
+	rec.stats.stress = math.max(0, math.min(100, rec.stats.stress + amount))
+end
+
+-- A fresh body and an empty bag, as at the start of the ten days.
+function Session.resetBody(rec)
+	rec.stats = Rules.newStats()
+	rec.bag = {}
+	rec.abilities = {}
+	rec.active = {}
+	rec.cooldown = {}
+	rec.usedDay = {}
+	rec.torch = 100
+	rec.light = true
+	rec.downed, rec.dead, rec.turned = false, false, false
+	rec.hidden, rec.cell, rec.adrenalineUntil, rec.exhaustedUntil = nil, nil, nil, nil
+	rec.secret, rec.spread = false, false
 end
 
 local function onCharacter(rec, character)
@@ -138,6 +205,7 @@ local function onCharacter(rec, character)
 	humanoid.WalkSpeed = Config.WalkSpeed
 	humanoid.UseJumpPower = false
 	humanoid.JumpHeight = Config.JumpHeight
+	humanoid.BreakJointsOnDeath = false
 	-- Roblox positions a new character just after this event, so wait it out.
 	task.wait(0.2)
 	if rec.player and rec.player.Character == character then
@@ -177,6 +245,7 @@ function Session.start(onJoin)
 				reunited = false,
 				objective = "",
 			}
+			Session.resetBody(rec)
 			records[player.UserId] = rec
 		end
 		rec.player = player
@@ -184,8 +253,12 @@ function Session.start(onJoin)
 		rec.ready = false
 		rec.skip = false
 		rec.hurtUntil = 0
+		rec.sprint, rec.crouch = false, false
 		onJoin(rec)
 		Session.publish(rec)
+		if Session.onJoined then
+			Session.onJoined(rec)
+		end
 		player.CharacterAdded:Connect(function(character)
 			onCharacter(rec, character)
 		end)
@@ -199,6 +272,9 @@ function Session.start(onJoin)
 		if rec then
 			rec.player = nil
 			rec.leftAt = os.clock()
+			if Session.onLeave then
+				Session.onLeave(rec, player)
+			end
 		end
 	end)
 	Players.PlayerAdded:Connect(added)

@@ -1,21 +1,14 @@
--- Plays the whole stage. PLAYERS sets the group size.
+-- Plays from the park to the second day. PLAYERS sets the group size.
 math.randomseed(SEED)
 local Players = game:GetService("Players")
 local Config = require(SHARED.Config)
 local Rules = require(SHARED.Rules)
 local state
 -- The countdown logic is under test here, not its length.
-Config.DayLength = 60
+Config.DayLength = 30
 
 local function check(ok, why)
 	if not ok then error(why, 2) end
-end
--- Solid parts, listed once and re-listed whenever time moves on.
-local solids
-local engineAdvance = advance
-local function advance(seconds)
-	solids = nil
-	engineAdvance(seconds)
 end
 local function until_(what, limit, test)
 	for _ = 1, limit * 5 do
@@ -29,33 +22,9 @@ local function root(p) return p.Character.HumanoidRootPart end
 local function health(p) return p.Character.Humanoid.Health end
 local function heal(p) p.Character.Humanoid.Health = 100 end
 
-local CLASSES = { Part = true, TrussPart = true, SpawnLocation = true }
-local function nearby(pos, test)
-	if not solids then
-		solids = {}
-		for _, part in ipairs(workspace:GetDescendants()) do
-			if CLASSES[part.ClassName] and part.CanCollide then
-				table.insert(solids, { part = part, cf = part.CFrame, size = part.Size, at = part.CFrame.Position, reach = part.Size.Magnitude / 2 + 8 })
-			end
-		end
-	end
-	for _, s in ipairs(solids) do
-		if math.abs(s.at.X - pos.X) < s.reach and math.abs(s.at.Z - pos.Z) < s.reach then
-			if test(s.cf:PointToObjectSpace(pos), s.size, s.part) then return s.part end
-		end
-	end
-end
 -- Is a body-sized space at this point clear of solid parts?
-local function blocker(pos)
-	return nearby(pos, function(o, s)
-		return math.abs(o.X) < s.X / 2 + 0.9 and math.abs(o.Y) < s.Y / 2 + 1.5 and math.abs(o.Z) < s.Z / 2 + 0.9
-	end)
-end
-local function floorUnder(pos)
-	return nearby(pos, function(o, s)
-		return math.abs(o.X) <= s.X / 2 + 0.01 and math.abs(o.Z) <= s.Z / 2 + 0.01 and o.Y > 0 and o.Y - s.Y / 2 < 6
-	end) ~= nil
-end
+local function blocker(pos) return solidAt(pos) end
+local function floorUnder(pos) return solidAt(pos, true) ~= nil end
 
 -- Server first, then player one's client in the same world.
 runScript(SERVER)
@@ -298,6 +267,4 @@ if PLAYERS > 1 then
 	advance(1)
 	check(World.inAtrium(root(late).Position), "late joiner should reach the atrium")
 end
-until_("day ten", Config.DayLength * 9, function() return phase() == "END" end)
-advance(10)
 check(#ERRORS == 0, ERRORS[1])

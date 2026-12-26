@@ -528,6 +528,17 @@ function Rooms.assign(rec)
 	Session.move(rec, spawnAt(room, 5), false)
 end
 
+-- Closes every room, ready for a new game.
+function Rooms.reset()
+	for i = 1, Config.MaxPlayers do
+		if live[i] then
+			close(live[i])
+		end
+		World.Seals[i].CanCollide = true
+		World.Seals[i].Transparency = 0
+	end
+end
+
 function Rooms.get(index)
 	return live[index]
 end

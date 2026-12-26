@@ -6,7 +6,8 @@
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "StarterPlayer": {
       "$properties": { "CameraMode": "LockFirstPerson" },
-      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } },
+      "StarterCharacterScripts": { "Health": { "$path": "src/character/Health.server.lua" } }
     },
     "Lighting": { "$properties": { "Technology": "Future", "GlobalShadows": true } },
     "TextChatService": {

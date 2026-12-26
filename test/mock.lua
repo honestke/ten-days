@@ -30,8 +30,8 @@ task = {
 	end,
 }
 os.clock = function() return clock end
-function advance(seconds)
-	local finish = clock + seconds
+local walk
+local function sleepUntil(finish)
 	while true do
 		local best
 		for i, s in ipairs(sleepers) do
@@ -43,6 +43,15 @@ function advance(seconds)
 		resume(s.co)
 	end
 	clock = finish
+end
+-- Creatures walk in tenth-of-a-second steps between everything else.
+function advance(seconds)
+	local finish = clock + seconds
+	while clock < finish - 1e-6 do
+		local step = math.min(0.1, finish - clock)
+		sleepUntil(clock + step)
+		walk(step)
+	end
 end
 
 math.clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
@@ -58,11 +67,21 @@ end
 
 Vector3 = {}
 local V = {}
-function Vector3.new(x, y, z) return value("Vector3", { X = x or 0, Y = y or 0, Z = z or 0 }, V) end
+function Vector3.new(x, y, z) return setmetatable({ __kind = "Vector3", X = x or 0, Y = y or 0, Z = z or 0 }, V) end
 V.__index = function(v, k)
 	if k == "Magnitude" then return math.sqrt(v.X ^ 2 + v.Y ^ 2 + v.Z ^ 2) end
+	if k == "Unit" then
+		local n = math.sqrt(v.X ^ 2 + v.Y ^ 2 + v.Z ^ 2)
+		assert(n > 0, "Unit of a zero vector")
+		return Vector3.new(v.X / n, v.Y / n, v.Z / n)
+	end
 	error("Vector3 has no " .. k, 2)
 end
+V.__mul = function(a, b)
+	if type(a) == "number" then a, b = b, a end
+	return Vector3.new(a.X * b, a.Y * b, a.Z * b)
+end
+V.__div = function(a, b) return Vector3.new(a.X / b, a.Y / b, a.Z / b) end
 V.__add = function(a, b) return Vector3.new(a.X + b.X, a.Y + b.Y, a.Z + b.Z) end
 V.__sub = function(a, b) return Vector3.new(a.X - b.X, a.Y - b.Y, a.Z - b.Z) end
 
@@ -73,6 +92,14 @@ local ID = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
 function CFrame.new(x, y, z)
 	if typeof(x) == "Vector3" then return raw(x, ID) end
 	return raw(Vector3.new(x, y, z), ID)
+end
+function CFrame.lookAt(at, to)
+	local b = (at - to).Unit
+	local n = math.sqrt(b.X ^ 2 + b.Z ^ 2)
+	assert(n > 1e-6, "lookAt straight up or down")
+	local r = Vector3.new(b.Z / n, 0, -b.X / n)
+	local u = Vector3.new(b.Y * r.Z - b.Z * r.Y, b.Z * r.X - b.X * r.Z, b.X * r.Y - b.Y * r.X)
+	return raw(at, { r.X, u.X, b.X, r.Y, u.Y, b.Y, r.Z, u.Z, b.Z })
 end
 local function mul(a, b)
 	local o = {}
@@ -109,6 +136,7 @@ local methods = {
 C.__add = function(a, v) return raw(a.Position + v, a.m) end
 C.__index = function(c, k)
 	if k == "Rotation" then return raw(Vector3.new(), c.m) end
+	if k == "LookVector" then return Vector3.new(-c.m[3], -c.m[6], -c.m[9]) end
 	return methods[k] or error("CFrame has no " .. k, 2)
 end
 
@@ -179,6 +207,14 @@ local data = {}
 local SERVICES = {}
 local make
 
+-- Solid parts live on the JavaScript side, where rays are quick to trace.
+local solidOf, partOf, building = {}, {}, {}
+local function shareSolid(self)
+	local p, c = data[self].props, data[self].props.CFrame
+	NATIVE_SOLID(solidOf[self], c.Position.X, c.Position.Y, c.Position.Z, c.m[1], c.m[2], c.m[3], c.m[4], c.m[5], c.m[6],
+		c.m[7], c.m[8], c.m[9], p.Size.X / 2, p.Size.Y / 2, p.Size.Z / 2, p.CanCollide and 1 or 0, building[self] and 1 or 0)
+end
+
 local function setParent(self, parent)
 	local d = data[self]
 	if d.parent then
@@ -217,11 +253,129 @@ function M:GetAttributeChangedSignal(k)
 	return d.changed[k]
 end
 function M:Destroy()
+	if data[self].dead then return end
+	if solidOf[self] then NATIVE_SOLID(solidOf[self]) end
+	for tag in pairs(data[self].tags or {}) do
+		TAGS[tag].list[self] = nil
+		TAGS[tag].removed:Fire(self)
+	end
 	for _, k in ipairs(M.GetChildren(self)) do M.Destroy(k) end
 	setParent(self, nil)
 	data[self].dead = true
 end
 function M:PivotTo(c) self.HumanoidRootPart.CFrame = c end
+function M:GetPivot() return self.HumanoidRootPart.CFrame end
+function M:IsA(class) return isA(data[self].class, class) end
+function M:ClearAllChildren() for _, k in ipairs(M.GetChildren(self)) do M.Destroy(k) end end
+function M:Clone()
+	local copy = make(data[self].class)
+	for k, v in pairs(data[self].props) do
+		if not (type(v) == "table" and rawget(v, "Connect")) then data[copy].props[k] = v end
+	end
+	for k, v in pairs(data[self].attrs) do data[copy].attrs[k] = v end
+	for _, k in ipairs(data[self].kids) do setParent(M.Clone(k), copy) end
+	return copy
+end
+TAGS = {}
+local function tagged(tag)
+	TAGS[tag] = TAGS[tag] or { list = {}, added = signal(), removed = signal() }
+	return TAGS[tag]
+end
+function M:AddTag(inst, tag)
+	data[inst].tags = data[inst].tags or {}
+	data[inst].tags[tag] = true
+	tagged(tag).list[inst] = true
+	tagged(tag).added:Fire(inst)
+end
+function M:GetTagged(tag)
+	local out = {}
+	for inst in pairs(tagged(tag).list) do out[#out + 1] = inst end
+	return out
+end
+function M:GetInstanceAddedSignal(tag) return tagged(tag).added end
+function M:GetInstanceRemovedSignal(tag) return tagged(tag).removed end
+function M:AddItem(inst, seconds) task.delay(seconds, function() M.Destroy(inst) end) end
+function M:CanSetNetworkOwnership()
+	local top = self
+	while data[top].parent do top = data[top].parent end
+	return top == game
+end
+function M:SetNetworkOwner() end
+function M:BindToClose(fn) CLOSE = fn end
+
+-- Rays only hit the building, which is all the game ever asks about.
+local filtered = {}
+function M:Raycast(from, direction, params)
+	local filter = params.FilterDescendantsInstances
+	if not filtered[filter] then
+		filtered[filter] = true
+		for _, top in ipairs(filter) do
+			for _, part in ipairs(M.GetDescendants(top)) do
+				if solidOf[part] then
+					building[part] = true
+					shareSolid(part)
+				end
+			end
+		end
+	end
+	local hit = NATIVE_RAY(from.X, from.Y, from.Z, direction.X, direction.Y, direction.Z)
+	return hit and { Instance = partOf[hit] } or nil
+end
+
+-- The solid part that a body standing at this point would overlap, or stand on.
+function solidAt(at, floor)
+	return partOf[NATIVE_BODY(at.X, at.Y, at.Z, floor and 1 or 0)]
+end
+
+-- Walks every creature towards where it was told to go, stopping at walls.
+local movers, STILL = {}, Vector3.new()
+function M:MoveTo(target) movers[self] = target end
+walk = function(dt)
+	for humanoid, target in pairs(movers) do
+		local model = data[humanoid].parent
+		if not model or data[model].dead or not data[model].parent or humanoid.Health <= 0 then
+			movers[humanoid] = nil
+		else
+			-- Plain numbers here: this runs more than anything else in the tests.
+			local root = data[humanoid].rootPart or model.HumanoidRootPart
+			data[humanoid].rootPart = root
+			local p = data[root].props
+			local at = p.CFrame.Position
+			local x, z = target.X - at.X, target.Z - at.Z
+			local left = math.sqrt(x * x + z * z)
+			local v = STILL
+			if left > 0.5 and not p.Anchored then
+				x, z = x / left, z / left
+				local step = math.min(left, humanoid.WalkSpeed * dt)
+				local ax, az, sx, sz = x * (step + 1), z * (step + 1), -z * 0.9, x * 0.9
+				if not NATIVE_RAY(at.X + sx, 2, at.Z + sz, ax, 0, az) and not NATIVE_RAY(at.X - sx, 2, at.Z - sz, ax, 0, az) then
+					p.CFrame = raw(Vector3.new(at.X + x * step, at.Y, at.Z + z * step), { -z, 0, -x, 0, 1, 0, x, 0, -z })
+					v = Vector3.new(x * humanoid.WalkSpeed, 0, z * humanoid.WalkSpeed)
+				end
+			end
+			p.AssemblyLinearVelocity = v
+		end
+	end
+end
+
+-- Saves, kept for the whole run. STORE_DOWN makes every request fail.
+STORE = {}
+local function deep(v)
+	if type(v) ~= "table" then
+		assert(type(v) == "string" or type(v) == "number" or type(v) == "boolean", "cannot save a " .. type(v))
+		return v
+	end
+	local out = {}
+	for k, x in pairs(v) do out[k] = deep(x) end
+	return out
+end
+function M:GetDataStore() return make("DataStore") end
+function M:UpdateAsync(key, fn)
+	task.wait(0.1)
+	if STORE_DOWN then error("Saving is unavailable") end
+	local new = fn(STORE[key] and deep(STORE[key]) or nil)
+	if new ~= nil then STORE[key] = deep(new) end
+end
 function M:TakeDamage(n) self.Health = math.max(0, self.Health - n) end
 function M:FireClient(player, ...)
 	assert(typeof(player) == "Instance" and player.Parent, "FireClient needs a connected player")
@@ -250,7 +404,7 @@ function M:GetService(name)
 	end
 	return SERVICES[name]
 end
-for _, name in ipairs({ "Play", "SetCoreGuiEnabled", "ReleaseFocus", "CaptureFocus" }) do M[name] = function() end end
+for _, name in ipairs({ "Play", "SetCore", "PromptGamePassPurchase", "SetCoreGuiEnabled", "ReleaseFocus", "CaptureFocus" }) do M[name] = function() end end
 
 local DEFAULTS = { number = 0, boolean = false, string = "" }
 Inst.__index = function(self, k)
@@ -285,6 +439,11 @@ Inst.__newindex = function(self, k, v)
 		error(d.class .. "." .. k .. " wants " .. want .. ", got " .. got, 2)
 	end
 	d.props[k] = v
+	if solidOf[self] and (k == "CFrame" or k == "Size" or k == "CanCollide") then shareSolid(self) end
+	if d.class == "Humanoid" and k == "Health" and v <= 0 and not d.died then
+		d.died = true
+		self.Died:Fire()
+	end
 end
 make = function(class)
 	assert(API.classes[class], "No such class " .. class)
@@ -294,11 +453,20 @@ make = function(class)
 	if isA(class, "BasePart") then
 		data[self].props.CanCollide = true
 		data[self].props.CFrame = CFrame.new()
+		data[self].props.Size = Vector3.new(4, 1, 2)
+		data[self].props.AssemblyLinearVelocity = Vector3.new()
+		partOf[#partOf + 1] = self
+		solidOf[self] = #partOf
+		shareSolid(self)
+	end
+	if class == "Humanoid" then
+		data[self].props.Health, data[self].props.MaxHealth, data[self].props.WalkSpeed = 100, 100, 16
 	end
 	if class == "ProximityPrompt" then data[self].props.Enabled = true end
 	return self
 end
 Instance = { new = function(class) return make(class) end }
+RaycastParams = { new = function() return make("RaycastParams") end }
 
 game = make("DataModel")
 workspace = game:GetService("Workspace")

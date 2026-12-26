@@ -107,6 +107,11 @@ local function buildPark()
 	local host = Build.figure(park, "MaskedMan", CFrame.new(0, 0, -50) * CFrame.Angles(0, math.pi, 0), rgb(70, 10, 18), rgb(240, 238, 230))
 	World.HostPrompt = Build.prompt(host.PrimaryPart, "Follow him inside", "The masked man", 0.5)
 	World.HostPrompt.MaxActivationDistance = 13
+
+	-- The difficulty board by the path.
+	local board = box(park, f, 10, 1, 58, 0.6, 6, 9, { Color = rgb(60, 40, 30), Material = Enum.Material.WoodPlanks })
+	World.DifficultyLabel = Build.text(board, Enum.NormalId.Left, "", rgb(255, 226, 150), rgb(40, 20, 24))
+	World.DifficultyPrompt = Build.prompt(board, "Change", "Difficulty", 0.3)
 end
 
 local function buildCircus()
@@ -171,18 +176,27 @@ local function buildAtrium()
 	box(atrium, f, 0, -1, 0, 80, 1, 80, { Color = rgb(66, 70, 72), Material = Enum.Material.Slate })
 	box(atrium, f, 0, 24, 0, 80, 1, 80, { Color = rgb(40, 42, 44) })
 	World.Seals = {}
+	World.WingDoors = {}
 	for i = 1, 4 do
 		local wing = World.wingFrame(i)
-		Build.doorway(atrium, wing, -40, 80, 24, 12, 12, wall)
+		-- Two gaps: the holding room corridor at x = 0 and the wing door at x = 26.
+		box(atrium, wing, -23, 0, -40, 34, 24, 1, wall)
+		box(atrium, wing, 13, 0, -40, 14, 24, 1, wall)
+		box(atrium, wing, 36, 0, -40, 8, 24, 1, wall)
+		box(atrium, wing, 0, 12, -40, 12, 12, 1, wall)
+		box(atrium, wing, 26, 12, -40, 12, 12, 1, wall)
 		World.Seals[i] = box(atrium, wing, 0, 0, -40, 12, 12, 1.2, { Color = rgb(70, 54, 40), Material = Enum.Material.CorrodedMetal })
 		local plate = box(atrium, wing, 0, 13, -39.2, 14, 3, 0.4, { Color = rgb(20, 20, 20) })
 		Build.text(plate, Enum.NormalId.Back, "HOLDING ROOM " .. i, rgb(255, 196, 90))
-		Build.lamp(atrium, wing, 0, 23.4, -22, rgb(200, 226, 220), 0.8, 34)
+		Build.lamp(atrium, wing, 0, 23.4, -22, rgb(200, 226, 220), 1.6, 44)
 
-		-- The sealed wings that later stages open up.
+		-- The four wings, sealed until the players have met.
 		local names = { "CAFETERIA", "LABORATORIES", "SECURITY", "DORMITORIES" }
-		local shut = box(atrium, wing, 26, 0, -39.3, 12, 12, 0.6, { Color = rgb(80, 30, 28), Material = Enum.Material.DiamondPlate })
-		Build.text(shut, Enum.NormalId.Back, names[i] .. "\nLOCKDOWN", rgb(255, 120, 100), rgb(50, 14, 14))
+		local sign = box(atrium, wing, 26, 13, -39.2, 14, 3, 0.4, { Color = rgb(20, 20, 20) })
+		Build.text(sign, Enum.NormalId.Back, names[i], rgb(255, 196, 90))
+		local shut = box(atrium, wing, 26, 0, -40, 12, 12, 0.6, { Color = rgb(80, 30, 28), Material = Enum.Material.DiamondPlate })
+		Build.text(shut, Enum.NormalId.Back, "LOCKDOWN", rgb(255, 120, 100), rgb(50, 14, 14))
+		World.WingDoors[i] = shut
 	end
 	local pillar = box(atrium, f, 0, 0, 0, 8, 24, 8, { Color = rgb(54, 58, 60) })
 	for i, face in ipairs({ "Front", "Back", "Left", "Right" }) do
@@ -200,6 +214,36 @@ function World.inAtrium(position)
 	return math.abs(p.X) < 38 and math.abs(p.Z) < 38 and p.Y > -2 and p.Y < 26
 end
 
+local function buildArena()
+	local arena = folder("Arena")
+	local f = CFrame.new(0, 0, 3000)
+	World.ArenaFrame = f
+	box(arena, f, 0, -1, 0, 160, 1, 160, { Color = rgb(58, 60, 64), Material = Enum.Material.Asphalt })
+	for _, side in ipairs({ -1, 1 }) do
+		box(arena, f, side * 80, 0, 0, 2, 40, 160, { Color = rgb(70, 74, 78) })
+		box(arena, f, 0, 0, side * 80, 160, 40, 2, { Color = rgb(70, 74, 78) })
+		for _, z in ipairs({ -50, 0, 50 }) do
+			box(arena, f, side * 74, 0, z, 2, 26, 2, { Color = rgb(50, 52, 56), Material = Enum.Material.Metal })
+			local flood = box(arena, f, side * 73, 25, z, 4, 2, 4, { Color = rgb(255, 240, 210), Material = Enum.Material.Neon })
+			Build.light(flood, rgb(255, 236, 200), 2.4, 60)
+		end
+	end
+	-- Containers to break line of sight and to dodge behind.
+	for i, spot in ipairs({ { -40, -30 }, { 40, -30 }, { -40, 30 }, { 40, 30 } }) do
+		box(arena, f, spot[1], 0, spot[2], 10, 10, 24, {
+			Color = i % 2 == 0 and rgb(120, 50, 40) or rgb(50, 80, 100),
+			Material = Enum.Material.CorrodedMetal,
+		})
+	end
+	local gate = box(arena, f, 0, 0, -78, 24, 20, 2, { Color = rgb(120, 40, 34), Material = Enum.Material.DiamondPlate })
+	Build.text(gate, Enum.NormalId.Back, "WAY OUT", rgb(255, 220, 140), rgb(60, 20, 18))
+	World.ArenaGate = gate
+end
+
+function World.arenaSpawn(slot)
+	return World.ArenaFrame * CFrame.new(slot * 6 - 15, 4, 60)
+end
+
 function World.setMood(mood)
 	if mood == "Park" then
 		Lighting.ClockTime = 17.6
@@ -208,6 +252,14 @@ function World.setMood(mood)
 		Lighting.Brightness = 2
 		Lighting.FogColor = rgb(110, 80, 90)
 		Lighting.FogEnd = 420
+	elseif mood == "Arena" then
+		-- Floodlit night, so every attack can be seen coming.
+		Lighting.ClockTime = 0
+		Lighting.Ambient = rgb(112, 104, 108)
+		Lighting.OutdoorAmbient = rgb(112, 104, 108)
+		Lighting.Brightness = 2
+		Lighting.FogColor = rgb(24, 20, 26)
+		Lighting.FogEnd = 500
 	else
 		Lighting.ClockTime = 0
 		Lighting.Ambient = rgb(34, 36, 42)
@@ -223,6 +275,7 @@ function World.build()
 	buildCircus()
 	buildVan()
 	buildAtrium()
+	buildArena()
 	World.setMood("Park")
 end
 

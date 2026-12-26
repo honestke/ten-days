@@ -27,9 +27,12 @@ function api() {
   }
   for (const [name, type] of [["ClassName", "string"], ["Name", "string"], ["Parent", "Instance"]])
     classes.Instance.members[name] ??= { ro: name === "ClassName", type };
+  classes.RaycastParams = {
+    members: { FilterDescendantsInstances: { type: "Instance[]" }, FilterType: { type: "Enum.RaycastFilterType" }, RespectCanCollide: { type: "boolean" } },
+  };
   // Methods the type package declares by hand in roblox.d.ts.
   const extra = {
-    Instance: ["FindFirstChild", "FindFirstChildOfClass", "WaitForChild", "GetChildren", "GetDescendants", "SetAttribute", "GetAttribute", "GetAttributeChangedSignal", "Destroy"],
+    Instance: ["FindFirstChild", "FindFirstChildOfClass", "WaitForChild", "GetChildren", "GetDescendants", "SetAttribute", "GetAttribute", "GetAttributeChangedSignal", "Destroy", "IsA", "Clone", "ClearAllChildren"],
     RemoteEvent: ["FireClient", "FireAllClients", "FireServer"],
     TweenService: ["Create"], Players: ["GetPlayers"], ServiceProvider: ["GetService"],
   };
@@ -44,7 +47,7 @@ function api() {
   // Loading every Roblox class is slow, so keep the ones this project names.
   // Anything misspelt is still missing here, and so still fails.
   const words = new Set(
-    [...["shared", "server", "client"].flatMap(list), "test/mock.lua", "test/play.lua", "test/run.mjs"].flatMap((f) => read(f).match(/\w+/g)),
+    [...["shared", "server", "client"].flatMap(list), "test/mock.lua", "test/play.lua", "test/common.lua", "test/survive.lua", "test/systems.lua", "test/building.lua", "test/run.mjs"].flatMap((f) => read(f).match(/\w+/g)),
   );
   const keep = {};
   for (const name of Object.keys(classes))
@@ -57,20 +60,55 @@ const lua = (v) =>
     ? `{${Object.entries(v).map(([k, x]) => `[${JSON.stringify(k)}]=${lua(x)}`).join(",")}}`
     : v === undefined ? "nil" : JSON.stringify(v);
 
-function runLua(name, script, globals, api) {
-  const { lua: L, lauxlib, lualib, to_luastring, to_jsstring } = require("fengari");
-  const S = lauxlib.luaL_newstate();
-  lualib.luaL_openlibs(S);
+async function runLua(script, globals, api) {
+  const { LuaFactory } = require("wasmoon");
+  const engine = await new LuaFactory().createEngine();
   const exec = (text, chunk) => {
-    const src = to_luastring(text);
-    L.lua_getglobal(S, to_luastring("debug"));
-    L.lua_getfield(S, -1, to_luastring("traceback"));
-    L.lua_remove(S, -2);
-    const h = L.lua_gettop(S);
-    if (lauxlib.luaL_loadbuffer(S, src, src.length, to_luastring("@" + chunk)) || L.lua_pcall(S, 0, 0, h))
-      throw new Error(to_jsstring(L.lua_tostring(S, -1)));
-    L.lua_settop(S, h - 1);
+    engine.global.set("TEXT", text);
+    engine.global.set("CHUNK", "@" + chunk);
+    const why = engine.doStringSync(`
+      local fn, err = load(TEXT, CHUNK)
+      if not fn then return err end
+      local ok, why = xpcall(fn, debug.traceback)
+      return not ok and tostring(why) or nil`);
+    if (why) throw new Error(why);
   };
+  // Solid boxes: centre, rotation, half size, collides. Lua hands these over.
+  const solids = [];
+  const native = (name, fn) => engine.global.set(name, (...args) => fn(args) ?? undefined);
+  native("NATIVE_SOLID", (a) => void (a.length > 1 ? (solids[a[0]] = a.slice(1)) : delete solids[a[0]]));
+  native("NATIVE_BODY", ([x, y, z, floor]) => {
+    for (const id in solids) {
+      const b = solids[id];
+      if (!b[15]) continue;
+      const o = [x - b[0], y - b[1], z - b[2]];
+      const at = [0, 1, 2].map((i) => b[3 + i] * o[0] + b[6 + i] * o[1] + b[9 + i] * o[2]);
+      const [ax, , az] = at.map(Math.abs);
+      if (floor ? ax <= b[12] + 0.01 && az <= b[14] + 0.01 && at[1] > 0 && at[1] - b[13] < 6
+        : ax < b[12] + 0.9 && Math.abs(at[1]) < b[13] + 1.5 && az < b[14] + 0.9) return +id;
+    }
+    return 0;
+  });
+  native("NATIVE_RAY", ([x, y, z, dx, dy, dz]) => {
+    let best = null, nearest = 1;
+    solids.forEach((b, id) => {
+      if (!b[15] || !b[16]) return;
+      const o = [x - b[0], y - b[1], z - b[2]];
+      let enter = 0, leave = nearest;
+      for (let i = 0; i < 3 && enter <= leave; i++) {
+        const at = b[3 + i] * o[0] + b[6 + i] * o[1] + b[9 + i] * o[2];
+        const d = b[3 + i] * dx + b[6 + i] * dy + b[9 + i] * dz;
+        const h = b[12 + i];
+        if (Math.abs(d) < 1e-9) { if (Math.abs(at) > h) leave = -1; continue; }
+        const p = (-h - at) / d, q = (h - at) / d;
+        enter = Math.max(enter, Math.min(p, q));
+        leave = Math.min(leave, Math.max(p, q));
+      }
+      // Like Roblox, a ray that starts inside a part does not hit it.
+      if (enter > 0 && enter <= leave) { best = id; nearest = enter; }
+    });
+    return best;
+  });
   exec(`API=${lua(api)}`, "api");
   exec(read("test/mock.lua"), "test/mock.lua");
   const files = (dir) => `{${list(dir).map((f) => `[${JSON.stringify(f)}]=${JSON.stringify(read(f)).replace(/\\u([0-9a-f]{4})/g, "\\u{$1}")}`).join(",")}}`;
@@ -80,19 +118,25 @@ function runLua(name, script, globals, api) {
     CLIENT=mount(game:GetService("Players"),"Client","LocalScript",${files("client")},"src/client/init.client.lua")
     CLIENT.Parent=game:GetService("StarterPlayer")
     ${globals}`, "setup");
+  if (/survive|systems|building/.test(script)) exec(read("test/common.lua"), "test/common.lua");
   exec(read(script), script);
 }
 
 if (isMainThread) {
   const start = Date.now();
   const { parse } = require("luaparse");
-  for (const f of ["shared", "server", "client"].flatMap(list)) parse(read(f), { luaVersion: "5.1" });
+  for (const f of ["shared", "server", "client", "character"].flatMap(list)) parse(read(f), { luaVersion: "5.1" });
   console.log("ok   syntax");
   const data = api();
   const jobs = [["rules", "test/rules.lua", ""]];
   for (let n = 1; n <= 4; n++)
     jobs.push([`playthrough, ${n} player${n > 1 ? "s" : ""}`, "test/play.lua", `PLAYERS=${n} SKIP=${n % 2 === 0} SEED=${n * 7}`]);
-  // One worker per job, four at a time at most.
+  jobs.push(["systems", "test/systems.lua", "SEED=5"], ["building", "test/building.lua", "SEED=6"]);
+  for (const [route, n] of [["Escape", 1], ["Escape", 3], ["Rescue", 1], ["Rescue", 2]])
+    jobs.push([`${route} route, ${n} player${n > 1 ? "s" : ""}`, "test/survive.lua", `PLAYERS=${n} ROUTE=${JSON.stringify(route)} SEED=${n * 11}`]);
+  const only = process.argv[2];
+  if (only) jobs.splice(0, jobs.length, ...jobs.filter((j) => j[0].includes(only)));
+  // One worker per job, six at a time at most.
   let failed = 0;
   const next = async () => {
     for (let job; (job = jobs.shift()); )
@@ -102,9 +146,10 @@ if (isMainThread) {
         w.on("exit", (c) => { if (!c) console.log(`ok   ${job[0]}`); done(); });
       });
   };
-  await Promise.all([next(), next(), next(), next()]);
+  await Promise.all(Array.from({ length: 6 }, next));
   console.log(`${failed ? failed + " failed" : "All passed"} in ${((Date.now() - start) / 1000).toFixed(1)}s`);
   process.exitCode = failed ? 1 : 0;
 } else {
-  runLua(workerData.job[0], workerData.job[1], workerData.job[2], workerData.data);
+  await runLua(workerData.job[1], workerData.job[2], workerData.data);
+  process.exit(0);
 }
