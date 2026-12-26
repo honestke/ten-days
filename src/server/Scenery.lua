@@ -38,14 +38,14 @@ function Scenery.light(mood)
 	local park = mood == "Park"
 	-- Indoors the plain black fog hides creatures better than haze would.
 	air.Parent = park and Lighting or nil
-	air.Density = 0.3
+	air.Density = 0.24
 	air.Offset = 0.15
-	air.Color = rgb(214, 176, 160)
-	air.Decay = rgb(120, 74, 96)
+	air.Color = rgb(255, 214, 180)
+	air.Decay = rgb(226, 150, 120)
 	air.Glare = 0.35
-	air.Haze = 1.6
+	air.Haze = 1.1
 	sun.Enabled = park
-	bloom.Intensity = park and 0.5 or 0.35
+	bloom.Intensity = park and 0.3 or 0.35
 	Lighting.EnvironmentDiffuseScale = park and 1 or 0
 	Lighting.EnvironmentSpecularScale = park and 1 or 0.4
 	Lighting.ShadowSoftness = 0.25
@@ -61,6 +61,8 @@ function Scenery.grounds()
 	terrain:FillBlock(CFrame.new(0, -4, 12), Vector3.new(16, 8, 152), material.Cobblestone)
 	terrain:FillCylinder(CFrame.new(-70, -4, 0), 8, 26, material.Cobblestone)
 	terrain:FillCylinder(CFrame.new(64, -4, 8), 8, 22, material.Cobblestone)
+	terrain:SetMaterialColor(material.Grass, rgb(104, 138, 66))
+	terrain:SetMaterialColor(material.Cobblestone, rgb(150, 138, 124))
 	-- Hills all round, well outside the walls of the park.
 	for i = 1, 22 do
 		local turn = i / 22 * math.pi * 2
@@ -95,7 +97,7 @@ local function tree(parent, x, z, seed)
 			parent,
 			CFrame.new(crown + Vector3.new(math.cos(turn) * out, i == 6 and 4.5 or vary(seed + i, -1, 3), math.sin(turn) * out)),
 			Vector3.new(wide, wide * 0.72, wide),
-			{ Color = rgb(74 + shade, 108 + shade, 52), Material = Enum.Material.LeafyGrass, CastShadow = i % 2 == 0 }
+			{ Color = rgb(98 + shade, 140 + shade, 66), Material = Enum.Material.LeafyGrass, CastShadow = i % 2 == 0 }
 		)
 	end
 end
@@ -114,7 +116,7 @@ function Scenery.woods(parent)
 		local side = i % 2 == 0 and 1 or -1
 		local wide = vary(i + 90, 3.5, 6)
 		blob(parent, CFrame.new(side * vary(i + 70, 32, 46), 0.8, vary(i + 80, -40, 100)), Vector3.new(wide, wide * 0.7, wide), {
-			Color = rgb(66, 100, 48),
+			Color = rgb(88, 128, 60),
 			Material = Enum.Material.LeafyGrass,
 		})
 	end
@@ -150,7 +152,7 @@ function Scenery.streetLamp(parent, x, z)
 		Material = Enum.Material.Neon,
 		CastShadow = false,
 	})
-	Build.light(glass, WARM, 1.6, 30)
+	Build.light(glass, WARM, 0.7, 26)
 end
 
 -- A stall with a striped awning. Its counter is built by World.
@@ -260,7 +262,7 @@ function Scenery.carousel(parent, x, z)
 		blob(parent, spoke * CFrame.new(0, 11.4, 15.6), Vector3.new(0.8, 0.8, 0.8), { Color = WARM, Material = Enum.Material.Neon })
 	end
 	local glow = tube(parent, frame, 0, 11.6, 0, 0.4, 7, { Color = WARM, Material = Enum.Material.Neon })
-	Build.light(glow, WARM, 1.5, 32)
+	Build.light(glow, WARM, 0.6, 30)
 end
 
 function Scenery.ferrisWheel(parent, x, z)
@@ -292,8 +294,8 @@ function Scenery.ferrisWheel(parent, x, z)
 			tube(parent, at, 0, -2, 0, 2, 4.2, paint)
 			blob(parent, at * CFrame.new(0, -2, 0), Vector3.new(4.2, 1.6, 4.2), paint)
 			blob(parent, at * CFrame.new(0, 2.4, 0), Vector3.new(4.8, 1.8, 4.8), paint)
-			for _, px in ipairs({ -1.8, 1.8 }) do
-				tube(parent, at, px, 0, 0, 2.6, 0.2, white)
+			for corner = 0, 5 do
+				tube(parent, at * CFrame.Angles(0, corner * math.pi / 3, 0), 0, -0.2, 1.85, 2.8, 0.3, white)
 			end
 		end
 	end
@@ -361,7 +363,7 @@ function Scenery.sludge(parent, frame, x, y, z, w, d)
 	end
 	for _, side in ipairs({ -1, 1 }) do
 		local source = decor(parent, frame, x, y + 1, z + side * d / 4, 1, 1, 1, { Transparency = 1 })
-		Build.light(source, rgb(120, 210, 80), 1.3, 26)
+		Build.light(source, rgb(120, 190, 80), 0.7, 24)
 		local mist = Build.gas(source, rgb(130, 190, 100), 5)
 		mist.Lifetime = NumberRange.new(5, 8)
 		mist.Speed = NumberRange.new(0.5, 1.5)

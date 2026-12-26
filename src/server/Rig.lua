@@ -12,13 +12,13 @@ Rig.Looks = {
 	Stalker = { skin = rgb(200, 196, 188), coat = rgb(188, 184, 176) },
 	Screamer = { skin = rgb(150, 150, 170), coat = rgb(110, 104, 130), eyes = rgb(255, 255, 255) },
 	Turned = { skin = rgb(110, 130, 96), coat = rgb(90, 90, 100), eyes = rgb(255, 40, 40) },
-	Guard = { skin = rgb(190, 150, 120), coat = rgb(30, 34, 44), hat = rgb(20, 22, 28) },
-	Scientist = { skin = rgb(200, 160, 130), coat = rgb(226, 228, 226) },
+	Guard = { skin = rgb(190, 150, 120), coat = rgb(30, 34, 44), hat = rgb(20, 22, 28), eyes = rgb(24, 18, 16) },
+	Scientist = { skin = rgb(200, 160, 130), coat = rgb(226, 228, 226), eyes = rgb(24, 18, 16) },
 	Masked = { skin = rgb(240, 238, 230), coat = rgb(70, 10, 18), eyes = rgb(0, 0, 0), hat = rgb(12, 12, 14) },
 	Unmasked = { skin = rgb(168, 120, 112), coat = rgb(70, 10, 18), eyes = rgb(255, 160, 60) },
 	Monster = { skin = rgb(120, 60, 58), coat = rgb(90, 30, 34), eyes = rgb(255, 60, 30) },
-	Detective = { skin = rgb(176, 134, 104), coat = rgb(110, 92, 66), hat = rgb(70, 58, 42) },
-	Soldier = { skin = rgb(180, 140, 110), coat = rgb(70, 84, 56), hat = rgb(60, 72, 48) },
+	Detective = { skin = rgb(176, 134, 104), coat = rgb(110, 92, 66), hat = rgb(70, 58, 42), eyes = rgb(24, 18, 16) },
+	Soldier = { skin = rgb(180, 140, 110), coat = rgb(70, 84, 56), hat = rgb(60, 72, 48), eyes = rgb(24, 18, 16) },
 }
 
 local function limb(model, name, size, colour, collide)
@@ -56,8 +56,9 @@ end
 
 -- Rounds off a body part. Kept to bodies without a player's clothes, which
 -- only show on plain blocks.
-local function round(part, class)
+local function round(part, class, scale)
 	local mesh = Instance.new(class)
+	mesh.Scale = scale or Vector3.new(1, 1, 1)
 	if class == "SpecialMesh" then
 		mesh.MeshType = Enum.MeshType.Sphere
 	end
@@ -104,32 +105,40 @@ function Rig.new(kind, cf, scale, dress)
 	if not dress then
 		for _, part in ipairs({ torso, rightArm, leftArm, rightLeg, leftLeg }) do
 			part.Material = Enum.Material.Fabric
-			round(part, "CylinderMesh")
+		end
+		-- Slimmer than the blocks underneath, which still do the bumping.
+		round(torso, "SpecialMesh", Vector3.new(0.88, 1.35, 1))
+		for _, part in ipairs({ rightArm, leftArm }) do
+			round(part, "CylinderMesh", Vector3.new(0.6, 1, 0.6))
+		end
+		for _, part in ipairs({ rightLeg, leftLeg }) do
+			round(part, "CylinderMesh", Vector3.new(0.78, 1, 0.78))
 		end
 		local function lump(to, size, offset, colour, material)
 			round(stick(model, to, size, offset, colour, material), "SpecialMesh")
 		end
 		local cloth = Enum.Material.Fabric
-		lump(torso, v(2.3, 1.1, 1.3), at(0, 0.7, 0), look.coat, cloth)
-		lump(torso, v(1.9, 0.9, 1.15), at(0, -0.9, 0), look.coat, cloth)
-		lump(torso, v(0.7, 0.9, 0.7), at(0, 1.1, 0), look.skin)
+		lump(torso, v(2.1, 1.7, 1.1), at(0, 0.35, 0), look.coat, cloth)
+		lump(torso, v(1.7, 1.3, 0.98), at(0, -0.65, 0), look.coat, cloth)
+		lump(torso, v(0.55, 0.9, 0.55), at(0, 1.1, 0), look.skin)
 		for _, arm in ipairs({ rightArm, leftArm }) do
-			lump(arm, v(1.15, 1, 1.15), at(0, 0.85, 0), look.coat, cloth)
-			lump(arm, v(0.75, 0.9, 0.8), at(0, -1.15, -0.05), look.skin)
+			lump(arm, v(0.85, 0.9, 0.85), at(-0.1 * (arm == rightArm and 1 or -1), 0.8, 0), look.coat, cloth)
+			lump(arm, v(0.5, 0.75, 0.6), at(0, -1.2, -0.05), look.skin)
 		end
 		for _, leg in ipairs({ rightLeg, leftLeg }) do
-			lump(leg, v(1.05, 0.6, 1.6), at(0, -0.85, -0.25), rgb(20, 20, 22), Enum.Material.Leather)
+			lump(leg, v(0.85, 0.5, 1.45), at(0, -0.85, -0.25), rgb(20, 20, 22), Enum.Material.Leather)
 		end
 	end
 
 	if look.eyes then
 		for _, x in ipairs({ -0.28, 0.28 }) do
-			stick(model, head, v(0.22, 0.22, 0.1), at(x, 0.1, -0.6), look.eyes, Enum.Material.Neon)
+			local eye = stick(model, head, v(0.26, 0.22, 0.2), at(x, 0.08, -0.48), look.eyes, Enum.Material.Neon)
+			round(eye, "SpecialMesh")
 		end
 	end
 	if look.hat then
-		stick(model, head, v(1.9, 0.15, 1.9), at(0, 0.6, 0), look.hat)
-		stick(model, head, v(1.25, 0.9, 1.25), at(0, 1, 0), look.hat)
+		round(stick(model, head, v(1.8, 0.12, 1.8), at(0, 0.42, 0), look.hat, Enum.Material.Fabric), "CylinderMesh")
+		round(stick(model, head, v(1.15, 0.8, 1.15), at(0, 0.82, 0), look.hat, Enum.Material.Fabric), "CylinderMesh")
 	end
 	if dress then
 		for _, class in ipairs({ "Shirt", "Pants" }) do

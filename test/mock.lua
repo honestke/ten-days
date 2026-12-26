@@ -492,7 +492,7 @@ local terrain = make("Terrain")
 terrain.CanCollide = false
 setParent(terrain, workspace)
 data[workspace].props.Terrain = terrain
-for _, name in ipairs({ "FillBlock", "FillBall", "FillCylinder" }) do
+for _, name in ipairs({ "FillBlock", "FillBall", "FillCylinder", "SetMaterialColor" }) do
 	M[name] = function(_, ...) for i = 1, select("#", ...) do assert(select(i, ...) ~= nil, name .. " got nil") end end
 end
 workspace.CurrentCamera = make("Camera")

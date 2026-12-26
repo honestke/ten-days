@@ -122,6 +122,10 @@ local function buildCircus()
 			CastShadow = false,
 		})
 	end
+	-- The footlights reach the stage and the first row.
+	for _, x in ipairs({ -8, 8 }) do
+		Build.light(Build.decor(circus, f, x, 2.4, -5, 0.2, 0.2, 0.2, { Transparency = 1 }), rgb(255, 190, 120), 1.6, 26)
+	end
 	for i = 0, 11 do
 		local x = (i < 6 and -23 or 8) + (i % 6) * 3
 		Build.tube(circus, f, x, 2, -21.4, 19, 2.6, { Color = rgb(96, 12, 20), Material = Enum.Material.Fabric })
@@ -246,6 +250,15 @@ local function buildArena()
 			Build.light(flood, rgb(255, 236, 200), 2.4, 60)
 		end
 	end
+	-- Lights strung over the middle, where the fight happens.
+	for _, z in ipairs({ -50, 0, 50 }) do
+		Build.rod(arena, (f * CFrame.new(-73, 34, z)).Position, (f * CFrame.new(73, 34, z)).Position, 0.3, { Color = rgb(30, 30, 34) })
+		for _, x in ipairs({ -24, 24 }) do
+			Build.tube(arena, f, x, 32.6, z, 1.6, 4.5, { Color = rgb(40, 42, 46), Material = Enum.Material.Metal })
+			local bulb = Build.tube(arena, f, x, 32.2, z, 0.4, 3.8, { Color = rgb(255, 240, 210), Material = Enum.Material.Neon, CastShadow = false })
+			Build.light(bulb, rgb(255, 232, 196), 1.6, 58)
+		end
+	end
 	-- Containers to break line of sight and to dodge behind.
 	for i, spot in ipairs({ { -40, -30 }, { 40, -30 }, { -40, 30 }, { 40, 30 } }) do
 		box(arena, f, spot[1], 0, spot[2], 10, 10, 24, {
@@ -266,10 +279,10 @@ end
 function World.setMood(mood)
 	Scenery.light(mood)
 	if mood == "Park" then
-		Lighting.ClockTime = 17.6
-		Lighting.Ambient = rgb(90, 76, 90)
+		Lighting.ClockTime = 17.1
+		Lighting.Ambient = rgb(104, 90, 96)
 		Lighting.OutdoorAmbient = rgb(120, 96, 104)
-		Lighting.Brightness = 2
+		Lighting.Brightness = 3
 		Lighting.FogColor = rgb(110, 80, 90)
 		Lighting.FogEnd = 420
 	elseif mood == "Arena" then

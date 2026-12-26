@@ -37,7 +37,7 @@ const place = `<roblox version="4">${[
     "Workspace",
     `<bool name="StreamingEnabled">false</bool>`,
     // Blades of grass can only be switched on in the file, not by a script.
-    item("Terrain", "Terrain", `<bool name="Decoration">true</bool>`),
+    item("Terrain", "Terrain", `<bool name="Decoration">true</bool><float name="GrassLength">0.2</float>`),
   ),
   // Roblox's newer, detailed surface textures. Off unless the file asks.
   item("MaterialService", "MaterialService", `<bool name="Use2022MaterialsXml">true</bool>`),
