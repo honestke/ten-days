@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Build = require(script.Parent.Build)
 local Net = require(script.Parent.Net)
+local Scenery = require(script.Parent.Scenery)
 local Session = require(script.Parent.Session)
 local World = require(script.Parent.World)
 
@@ -21,10 +22,10 @@ local CORRIDOR = 20
 local live = {}
 
 local THEMES = {
-	{ name = "WARD", wall = rgb(150, 160, 156), lamp = rgb(214, 240, 232) },
-	{ name = "PLANT", wall = rgb(112, 100, 84), lamp = rgb(255, 204, 140) },
-	{ name = "STORES", wall = rgb(96, 108, 124), lamp = rgb(190, 214, 255) },
-	{ name = "ARCHIVE", wall = rgb(126, 108, 108), lamp = rgb(255, 180, 160) },
+	{ name = "WARD", wall = rgb(150, 160, 156), lamp = rgb(214, 240, 232), dado = rgb(70, 116, 110), material = Enum.Material.CeramicTiles },
+	{ name = "PLANT", wall = rgb(112, 100, 84), lamp = rgb(255, 204, 140), dado = rgb(96, 78, 52), material = Enum.Material.Brick },
+	{ name = "STORES", wall = rgb(96, 108, 124), lamp = rgb(190, 214, 255), dado = rgb(62, 78, 100), material = Enum.Material.Concrete },
+	{ name = "ARCHIVE", wall = rgb(126, 108, 108), lamp = rgb(255, 180, 160), dado = rgb(92, 60, 58), material = Enum.Material.Plaster },
 }
 
 local COLOURS = {
@@ -437,8 +438,8 @@ end
 local function buildShell(room)
 	local theme = THEMES[room.index]
 	local f, parent = room.frame, room.folder
-	local wall = { Color = theme.wall }
-	local floor = { Color = rgb(70, 72, 74), Material = Enum.Material.Slate }
+	local wall = { Color = theme.wall, Material = theme.material }
+	local floor = { Color = rgb(98, 100, 100), Material = Enum.Material.CeramicTiles }
 	box(parent, f, 0, -1, 21, 36, 1, 42, floor)
 	box(parent, f, 0, -1, 102, 36, 1, 36, floor)
 	box(parent, f, 0, 20, 60, 38, 1, 122, { Color = rgb(44, 46, 48) })
@@ -449,7 +450,27 @@ local function buildShell(room)
 	box(parent, f, 0, 0, -0.5, 38, 20, 1, wall)
 	box(parent, f, 0, -25, 41.5, 36, 24, 1, wall)
 	box(parent, f, 0, -25, 84.5, 36, 24, 1, wall)
-	box(parent, f, 0, -26, 63, 38, 1, 44, { Color = rgb(70, 170, 60), Material = Enum.Material.Neon })
+	box(parent, f, 0, -26, 63, 38, 1, 44, { Color = rgb(26, 40, 22), Material = Enum.Material.Slate })
+	Scenery.sludge(parent, f, 0, -24.9, 63, 36, 42)
+	for _, x in ipairs({ -18.5, 18.5 }) do
+		Scenery.dado(parent, f, x, 21, 1, 42, theme.dado)
+		Scenery.dado(parent, f, x, 102, 1, 36, theme.dado)
+	end
+	local frame = { Color = rgb(168, 130, 40), Material = Enum.Material.Metal }
+	for _, z in ipairs({ 36, 90, LENGTH }) do
+		for _, x in ipairs({ -11.5, 11.5 }) do
+			Scenery.dado(parent, f, x, z, 13, 1, theme.dado)
+		end
+		for _, x in ipairs({ -5.3, 5.3 }) do
+			Build.decor(parent, f, x, 0, z, 0.6, 10.5, 1.5, frame)
+		end
+		Build.decor(parent, f, 0, 10, z, 11.2, 0.6, 1.5, frame)
+	end
+	Scenery.ceiling(parent, f, -16.8, 18.2, 1, LENGTH - 1, rgb(104, 108, 110))
+	-- Yellow edges, so the drop is easy to see.
+	for _, z in ipairs({ 41.7, 84.3 }) do
+		Build.decor(parent, f, 0, -0.1, z, 36, 0.14, 0.6, frame)
+	end
 	for _, z in ipairs({ 36, 90, LENGTH }) do
 		Build.doorway(parent, f, z, 36, 20, 10, 10, wall)
 	end

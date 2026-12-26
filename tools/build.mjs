@@ -32,7 +32,15 @@ function folder(dir, name) {
 
 const src = (name) => path.join(root, "src", name);
 const place = `<roblox version="4">${[
-  item("Workspace", "Workspace", `<bool name="StreamingEnabled">false</bool>`),
+  item(
+    "Workspace",
+    "Workspace",
+    `<bool name="StreamingEnabled">false</bool>`,
+    // Blades of grass can only be switched on in the file, not by a script.
+    item("Terrain", "Terrain", `<bool name="Decoration">true</bool>`),
+  ),
+  // Roblox's newer, detailed surface textures. Off unless the file asks.
+  item("MaterialService", "MaterialService", `<bool name="Use2022MaterialsXml">true</bool>`),
   item("Players", "Players"),
   // "Future" lighting, so the flashlight casts real shadows.
   item("Lighting", "Lighting", `<token name="Technology">4</token><bool name="GlobalShadows">true</bool>`),

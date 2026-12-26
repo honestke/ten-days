@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Build = require(script.Parent.Build)
+local Scenery = require(script.Parent.Scenery)
 local World = require(script.Parent.World)
 
 local Facility = {
@@ -30,24 +31,28 @@ local HEIGHT = 14
 local ZONES = {
 	{
 		name = "Cafeteria",
+		dado = rgb(146, 96, 50),
 		wall = rgb(150, 146, 128),
 		rooms = { "Dining hall", "Kitchen", "Cold store", "Staff canteen", "Pantry", "Loading bay" },
 		loot = { "Food", "Food", "Food", "Food", "Food", "Tools" },
 	},
 	{
 		name = "Laboratories",
+		dado = rgb(70, 116, 118),
 		wall = rgb(156, 170, 172),
 		rooms = { "Medical room", "Serum lab", "Capsule hall", "Surgery", "Research office", "Restricted lab" },
 		loot = { "Medical", "Lab", "Lab", "Medical", "Lab", "Lab" },
 	},
 	{
 		name = "Security",
+		dado = rgb(58, 70, 88),
 		wall = rgb(104, 112, 120),
 		rooms = { "Guard post", "Surveillance room", "Detention", "Armoury", "Power station", "Gate control" },
 		loot = { "Tools", "Tools", "Medical", "Tools", "Tools", "Tools" },
 	},
 	{
 		name = "Dormitories",
+		dado = rgb(104, 66, 54),
 		wall = rgb(138, 122, 112),
 		rooms = { "Dormitory A", "Dormitory B", "Washroom", "Common room", "Store room", "Chapel" },
 		loot = { "Food", "Medical", "Medical", "Food", "Tools", "Medical" },
@@ -68,15 +73,20 @@ local function link(a, b)
 end
 
 -- A wall along z at a fixed x, with 9-wide doorways at the given z values.
-local function sideWall(frame, x, doors, props)
+local function sideWall(frame, x, doors, props, dado)
 	local from = 0
 	for _, door in ipairs(doors) do
 		local top = door + 4.5
 		box(folder, frame, x, 0, (from + top) / 2, 1, HEIGHT, from - top, props)
+		Scenery.dado(folder, frame, x, (from + top) / 2, 1, from - top, dado)
+		for _, z in ipairs({ top, door - 4.5 }) do
+			Build.decor(folder, frame, x, 0, z, 1.5, 10.3, 0.5, { Color = rgb(62, 64, 66), Material = Enum.Material.Metal })
+		end
 		box(folder, frame, x, 10, door, 1, HEIGHT - 10, 9, props)
 		from = door - 4.5
 	end
 	box(folder, frame, x, 0, (from - 111) / 2, 1, HEIGHT, from + 111, props)
+	Scenery.dado(folder, frame, x, (from - 111) / 2, 1, from + 111, dado)
 end
 
 local function lamp(frame, x, z, colour, range)
@@ -106,8 +116,9 @@ local function furnish(zone, index, frame, cx, cz, width)
 	for _, sx in ipairs({ -1, 1 }) do
 		for _, sz in ipairs(name == "Capsule hall" and { 1 } or { -1, 1 }) do
 			local x, z = sx * (halfX - 5), sz * (halfZ - 4)
-			box(folder, f, x, 0, z, 6, 3, 3, style)
-			box(folder, f, sx * (halfX - 11), 0, sz * (halfZ - 2.6), 4, 6, 2, style)
+			Scenery.table(folder, box(folder, f, x, 0, z, 6, 3, 3, style), 6, 3, 3, zone == 4)
+			local cabinet = box(folder, f, sx * (halfX - 11), 0, sz * (halfZ - 2.6), 4, 6, 2, style)
+			Scenery.cabinet(folder, cabinet, 4, 6, 2, zone == 4 and rgb(112, 78, 52) or rgb(142, 150, 152))
 			table.insert(spots, f * CFrame.new(x - sx * 1.5, 3, z))
 			table.insert(spots, f * CFrame.new(x + sx * 1.5, 3, z))
 		end
@@ -118,6 +129,7 @@ local function furnish(zone, index, frame, cx, cz, width)
 
 	-- One hiding place per room.
 	local locker = box(folder, f, 0, 0, halfZ - 2.2, 4, 8, 3, { Color = rgb(58, 74, 88), Material = Enum.Material.Metal })
+	Scenery.cabinet(folder, locker, 4, 8, 3, rgb(66, 86, 102))
 	table.insert(Facility.Lockers, { part = locker, out = f * CFrame.new(0, 4, halfZ - 7) })
 
 	local plate = box(folder, f, 0, 10, -halfZ + 1, 12, 2, 0.3, { Color = rgb(20, 20, 20) })
@@ -132,12 +144,14 @@ local function furnish(zone, index, frame, cx, cz, width)
 				Material = Enum.Material.Glass,
 				Transparency = 0.55,
 			})
+			Scenery.capsule(folder, f, x, -halfZ + 3.5)
 			Build.light(glass, rgb(110, 230, 190), 0.6, 10)
 			table.insert(Facility.Capsules, { glass = glass, spawn = (f * CFrame.new(x, 3, -halfZ + 8)).Position })
 		end
 	elseif zone == 4 and (index <= 2) then
 		for _, x in ipairs({ -4, 4 }) do
 			local bed = box(folder, f, x, 0, -halfZ + 5, 4, 2, 7, { Color = rgb(150, 150, 160), Material = Enum.Material.Fabric })
+			Scenery.bed(folder, bed, 4, 2, 7)
 			table.insert(Facility.Beds, bed)
 		end
 	elseif name == "Chapel" then
@@ -149,8 +163,8 @@ end
 local function buildZone(zone)
 	local theme = ZONES[zone]
 	local frame = World.wingFrame(zone) * CFrame.new(26, 0, -40)
-	local wall = { Color = theme.wall }
-	local floor = { Color = rgb(74, 78, 80), Material = Enum.Material.Slate }
+	local wall = { Color = theme.wall, Material = Enum.Material.Plaster }
+	local floor = { Color = rgb(104, 108, 108), Material = zone == 4 and Enum.Material.WoodPlanks or Enum.Material.CeramicTiles }
 	box(folder, frame, 49, -1, -55.5, 112, 1, 111, floor)
 	box(folder, frame, 49, HEIGHT, -55.5, 112, 1, 111, { Color = rgb(44, 46, 48) })
 	box(folder, frame, -6.5, 0, -55.5, 1, HEIGHT, 111, wall)
@@ -159,13 +173,19 @@ local function buildZone(zone)
 	-- The atrium's own wall closes the front as far as x = 14.
 	box(folder, frame, 59, 0, -0.5, 91, HEIGHT, 1, wall)
 
+	for _, x in ipairs({ -5.4, 51 }) do
+		Scenery.ceiling(folder, frame, x, HEIGHT - 0.9, -1, -110, rgb(104, 108, 110))
+	end
+
 	local rows = { -18.5, -55.5, -92.5 }
-	sideWall(frame, 6.5, rows, wall)
-	sideWall(frame, 49.5, rows, wall)
-	sideWall(frame, 62.5, rows, wall)
+	sideWall(frame, 6.5, rows, wall, theme.dado)
+	sideWall(frame, 49.5, rows, wall, theme.dado)
+	sideWall(frame, 62.5, rows, wall, theme.dado)
 	for _, z in ipairs({ -37, -74 }) do
 		box(folder, frame, 28, 0, z, 42, HEIGHT, 1, wall)
 		box(folder, frame, 83.5, 0, z, 41, HEIGHT, 1, wall)
+		Scenery.dado(folder, frame, 28, z, 42, 1, theme.dado)
+		Scenery.dado(folder, frame, 83.5, z, 41, 1, theme.dado)
 	end
 
 	local entry = node(frame, 0, 4)

@@ -68,7 +68,12 @@ end
 Vector3 = {}
 local V = {}
 function Vector3.new(x, y, z) return setmetatable({ __kind = "Vector3", X = x or 0, Y = y or 0, Z = z or 0 }, V) end
+local dot = function(a, b) return a.X * b.X + a.Y * b.Y + a.Z * b.Z end
+local cross = function(a, b)
+	return Vector3.new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X)
+end
 V.__index = function(v, k)
+	if k == "Dot" then return dot elseif k == "Cross" then return cross end
 	if k == "Magnitude" then return math.sqrt(v.X ^ 2 + v.Y ^ 2 + v.Z ^ 2) end
 	if k == "Unit" then
 		local n = math.sqrt(v.X ^ 2 + v.Y ^ 2 + v.Z ^ 2)
@@ -92,6 +97,12 @@ local ID = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
 function CFrame.new(x, y, z)
 	if typeof(x) == "Vector3" then return raw(x, ID) end
 	return raw(Vector3.new(x, y, z), ID)
+end
+function CFrame.fromMatrix(p, x, y, z)
+	for _, axis in ipairs({ x, y, z }) do assert(math.abs(axis.Magnitude - 1) < 1e-3, "axis is not a unit vector") end
+	assert(math.abs(dot(x, y)) + math.abs(dot(y, z)) + math.abs(dot(x, z)) < 1e-3, "axes are not square")
+	assert(dot(cross(x, y), z) > 0.99, "axes are inside out")
+	return raw(p, { x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z })
 end
 function CFrame.lookAt(at, to)
 	local b = (at - to).Unit
@@ -211,6 +222,13 @@ local make
 local solidOf, partOf, building = {}, {}, {}
 local function shareSolid(self)
 	local p, c = data[self].props, data[self].props.CFrame
+	-- Scenery nobody can touch never needs to reach the JavaScript side.
+	if not p.CanCollide then
+		if data[self].shared then NATIVE_SOLID(solidOf[self]) end
+		data[self].shared = false
+		return
+	end
+	data[self].shared = true
 	NATIVE_SOLID(solidOf[self], c.Position.X, c.Position.Y, c.Position.Z, c.m[1], c.m[2], c.m[3], c.m[4], c.m[5], c.m[6],
 		c.m[7], c.m[8], c.m[9], p.Size.X / 2, p.Size.Y / 2, p.Size.Z / 2, p.CanCollide and 1 or 0, building[self] and 1 or 0)
 end
@@ -222,6 +240,7 @@ local function setParent(self, parent)
 		for i, k in ipairs(kids) do if k == self then table.remove(kids, i) break end end
 	end
 	d.parent = parent
+	if parent and solidOf[self] and d.shared == nil then shareSolid(self) end
 	if parent then table.insert(data[parent].kids, self) end
 end
 
@@ -254,7 +273,7 @@ function M:GetAttributeChangedSignal(k)
 end
 function M:Destroy()
 	if data[self].dead then return end
-	if solidOf[self] then NATIVE_SOLID(solidOf[self]) end
+	if data[self].shared then NATIVE_SOLID(solidOf[self]) end
 	for tag in pairs(data[self].tags or {}) do
 		TAGS[tag].list[self] = nil
 		TAGS[tag].removed:Fire(self)
@@ -439,7 +458,7 @@ Inst.__newindex = function(self, k, v)
 		error(d.class .. "." .. k .. " wants " .. want .. ", got " .. got, 2)
 	end
 	d.props[k] = v
-	if solidOf[self] and (k == "CFrame" or k == "Size" or k == "CanCollide") then shareSolid(self) end
+	if solidOf[self] and d.shared ~= nil and (k == "CFrame" or k == "Size" or k == "CanCollide") then shareSolid(self) end
 	if d.class == "Humanoid" and k == "Health" and v <= 0 and not d.died then
 		d.died = true
 		self.Died:Fire()
@@ -457,7 +476,6 @@ make = function(class)
 		data[self].props.AssemblyLinearVelocity = Vector3.new()
 		partOf[#partOf + 1] = self
 		solidOf[self] = #partOf
-		shareSolid(self)
 	end
 	if class == "Humanoid" then
 		data[self].props.Health, data[self].props.MaxHealth, data[self].props.WalkSpeed = 100, 100, 16
@@ -470,6 +488,13 @@ RaycastParams = { new = function() return make("RaycastParams") end }
 
 game = make("DataModel")
 workspace = game:GetService("Workspace")
+local terrain = make("Terrain")
+terrain.CanCollide = false
+setParent(terrain, workspace)
+data[workspace].props.Terrain = terrain
+for _, name in ipairs({ "FillBlock", "FillBall", "FillCylinder" }) do
+	M[name] = function(_, ...) for i = 1, select("#", ...) do assert(select(i, ...) ~= nil, name .. " got nil") end end
+end
 workspace.CurrentCamera = make("Camera")
 workspace.CurrentCamera.CFrame = CFrame.new()
 FX, RENDER = {}, {}

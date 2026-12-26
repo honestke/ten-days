@@ -54,6 +54,16 @@ local function stick(model, to, size, offset, colour, material)
 	return part
 end
 
+-- Rounds off a body part. Kept to bodies without a player's clothes, which
+-- only show on plain blocks.
+local function round(part, class)
+	local mesh = Instance.new(class)
+	if class == "SpecialMesh" then
+		mesh.MeshType = Enum.MeshType.Sphere
+	end
+	mesh.Parent = part
+end
+
 -- `dress` is a player's character whose clothes the new body should wear.
 function Rig.new(kind, cf, scale, dress)
 	local look = Rig.Looks[kind]
@@ -89,6 +99,28 @@ function Rig.new(kind, cf, scale, dress)
 	hang("Left Shoulder", leftArm, -1.5, 0.8)
 	hang("Right Hip", rightLeg, 0.5, -1.2)
 	hang("Left Hip", leftLeg, -0.5, -1.2)
+
+	round(head, "SpecialMesh")
+	if not dress then
+		for _, part in ipairs({ torso, rightArm, leftArm, rightLeg, leftLeg }) do
+			part.Material = Enum.Material.Fabric
+			round(part, "CylinderMesh")
+		end
+		local function lump(to, size, offset, colour, material)
+			round(stick(model, to, size, offset, colour, material), "SpecialMesh")
+		end
+		local cloth = Enum.Material.Fabric
+		lump(torso, v(2.3, 1.1, 1.3), at(0, 0.7, 0), look.coat, cloth)
+		lump(torso, v(1.9, 0.9, 1.15), at(0, -0.9, 0), look.coat, cloth)
+		lump(torso, v(0.7, 0.9, 0.7), at(0, 1.1, 0), look.skin)
+		for _, arm in ipairs({ rightArm, leftArm }) do
+			lump(arm, v(1.15, 1, 1.15), at(0, 0.85, 0), look.coat, cloth)
+			lump(arm, v(0.75, 0.9, 0.8), at(0, -1.15, -0.05), look.skin)
+		end
+		for _, leg in ipairs({ rightLeg, leftLeg }) do
+			lump(leg, v(1.05, 0.6, 1.6), at(0, -0.85, -0.25), rgb(20, 20, 22), Enum.Material.Leather)
+		end
+	end
 
 	if look.eyes then
 		for _, x in ipairs({ -0.28, 0.28 }) do
